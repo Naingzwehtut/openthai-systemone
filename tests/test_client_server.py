@@ -84,6 +84,23 @@ def test_http_server(model_dir, monkeypatch):
         assert bad.status_code == 422
 
 
+def test_models_endpoint(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from openthai_systemone import server
+
+    monkeypatch.setenv("OPENTHAI_SYSTEMONE_LAZY", "1")  # skip the startup warm-up so the test can see the weights stay unloaded
+    monkeypatch.delenv("OPENTHAI_SYSTEMONE_NAME", raising=False)
+    server.get_client.cache_clear()
+    with TestClient(server.app) as tc:
+        r = tc.get("/v1/models")
+        assert r.status_code == 200, r.text
+        assert [m["id"] for m in r.json()["models"]] == ["openthai-systemone"]
+        monkeypatch.setenv("OPENTHAI_SYSTEMONE_NAME", "my-deploy")
+        assert tc.get("/v1/models").json()["models"][0]["id"] == "my-deploy"
+    assert server._CLIENT is None  # listing models must not load the weights
+
+
 def test_permutation_averaging_is_order_invariant(model_dir):
     c = SystemOneClient(model_dir, device="cpu")
     a = {"x": "first", "y": "second"}
